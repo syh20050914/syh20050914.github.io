@@ -1,0 +1,55 @@
+name: Sync and publish birthday card
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-card
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sync card files from published source
+        env:
+          SOURCE_URL: https://4mp2pvagb5bfz.doubao.link/app/app_17mrpm3p4e0
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          curl -fsSL --retry 3 --retry-delay 2 "$SOURCE_URL/" -o index.source.html
+          for f in dad_hero.webp dad_young.webp dad_now.webp tea_still.webp film_cover.webp film.mp4 music.m4a; do
+            curl -fsSL --retry 3 --retry-delay 2 "$SOURCE_URL/assets/$f" -o "assets/$f"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          src = Path('index.source.html').read_text(encoding='utf-8')
+          old = '<p class="footer-small">永远爱您的孩子 · 2026</p>'
+          new = '<p class="footer-small">部分插画由 AI 辅助绘制 · 永远爱您的孩子 · 2026</p>'
+          if old in src:
+              src = src.replace(old, new)
+              print('Footer note added.')
+          else:
+              print('Footer line not found; leaving HTML unchanged.')
+          Path('index.html').write_text(src, encoding='utf-8')
+          PY
+          rm -f index.source.html
+          touch .nojekyll
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html assets .nojekyll
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
+          else
+            git commit -m "Publish latest birthday card files"
+            git push
+          fi
