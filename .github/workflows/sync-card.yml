@@ -32,15 +32,20 @@ jobs:
           done
           python3 - <<'PY'
           from pathlib import Path
+          import re
           src = Path('index.source.html').read_text(encoding='utf-8')
+          # Restore our own clean document head from the platform-served copy.
+          src = re.sub(r'\s+data-inspector-id="[^"]*"', '', src)
+          start = src.find('<head>') + len('<head>')
+          end = src.find('<meta charset="UTF-8">', start)
+          if start >= len('<head>') and end > start:
+              src = src[:start] + '\n' + src[end:]
           old = '<p class="footer-small">永远爱您的孩子 · 2026</p>'
           new = '<p class="footer-small">部分插画由 AI 辅助绘制 · 永远爱您的孩子 · 2026</p>'
-          if old in src:
-              src = src.replace(old, new)
-              print('Footer note added.')
-          else:
-              print('Footer line not found; leaving HTML unchanged.')
+          assert old in src, 'footer line not found'
+          src = src.replace(old, new)
           Path('index.html').write_text(src, encoding='utf-8')
+          print('Clean page written, bytes:', len(src.encode('utf-8')))
           PY
           rm -f index.source.html
           touch .nojekyll
